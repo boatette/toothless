@@ -1,6 +1,15 @@
 # ~/.config/toothless/config.toml. Every key is optional; these are the defaults.
 
-# Which corner he sits in: top-left, top-right, bottom-left or bottom-right.
+# Who lives on the desktop: juniper, marzipan, halyard, tansy, flint, or toothless
+# for the original pixel sprite. A list puts several out at once, up to six:
+# dragons = ["juniper", "flint"]
+# Scrolling on one swaps it for the next, which is remembered until this changes.
+dragons = "juniper"
+
+# Wander along the edge of the screen. Off, they keep to the corner.
+roam = true
+
+# Which corner is home: top-left, top-right, bottom-left or bottom-right.
 corner = "bottom-right"
 
 # Gap from the screen edges, in logical pixels.
@@ -11,25 +20,58 @@ margin = 24
 # margin_x = 24
 # margin_y = 24
 
-# Screen pixels per sprite pixel. The sprite is 40x28, so 4 makes him 160x112.
-# His surface is another 14 sprite pixels tall to fit his speech bubble, above
-# him in a bottom corner and below him in a top one. Only he takes clicks.
+# Size, in screen pixels per pixel of the original 40x28 sprite. At 4 a dragon's
+# frame is 160x128, with another 92 beyond it for its speech bubble. Only the
+# dragon takes clicks.
 scale = 4
 
-# Output to live on, by connector name. Unset, he takes the first one to appear.
+# Output to live on, by connector name. Unset, it's the first one to appear.
 # output = "eDP-1"
 
-# background, bottom, top or overlay. bottom keeps him above the wallpaper and
+# background, bottom, top or overlay. bottom keeps them above the wallpaper and
 # behind windows; fullscreen windows cover everything but overlay.
 layer = "bottom"
 
-# Face left instead of right. Unset, he faces the middle of the screen.
+# Start out facing left instead of right. Unset, they face the middle of the screen.
 # mirror = true
 
-# CPU percentages at which he wakes up, gets excited and charges a plasma blast.
+# CPU percentages at which they wake up, get excited and show off.
 awake = 10
 excited = 50
 charging = 85
 
-# Milliseconds between CPU readings.
+# CPU temperature that's too hot, in degrees Celsius.
+hot = 90
+
+# Percent of battery that's worryingly low, when it isn't plugged in.
+battery_low = 20
+
+# Percent of memory in use that's too much. They also notice when programs are
+# stuck waiting for memory, however much is in use.
+memory_high = 90
+
+# Milliseconds between readings.
 sample_interval = 2000
+
+# Speech bubbles: the font, how solid they are, and whether to blur what's behind
+# them on compositors with ext-background-effect.
+font = "JetBrainsMono Nerd Font"
+opacity = 0.8
+blur = true
+
+# Everything is drawn in these. The defaults are Rosé Pine; accent is the bubble's
+# border and meters, and follows rose when unset.
+[colors]
+base = "#191724"
+surface = "#1f1d2e"
+overlay = "#26233a"
+muted = "#6e6a86"
+subtle = "#908caa"
+text = "#e0def4"
+love = "#eb6f92"
+gold = "#f6c177"
+rose = "#ebbcba"
+pine = "#31748f"
+foam = "#9ccfd8"
+iris = "#c4a7e7"
+# accent = "#ebbcba"

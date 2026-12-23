@@ -6,7 +6,10 @@ use anyhow::{Context, Result, bail};
 use serde::{Deserialize, Deserializer};
 use smithay_client_toolkit::shell::wlr_layer::{Anchor, Layer};
 
+use crate::bubble::Limits;
+use crate::dragon::NAMES;
 use crate::pet::Thresholds;
+use crate::theme::Theme;
 
 const CONFIG_RELATIVE_PATH: &str = "toothless/config.toml";
 
@@ -38,9 +41,17 @@ impl Corner {
     }
 }
 
+/// More than this and there's no desktop left.
+const MOST_DRAGONS: usize = 6;
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Config {
+    /// Which dragons to have out, one of each name given.
+    #[serde(deserialize_with = "deserialize_dragons")]
+    pub dragons: Vec<String>,
+    /// Wander along the edge of the screen rather than keeping to the corner.
+    pub roam: bool,
     pub corner: Corner,
     /// Gap from the screen edges, in logical pixels.
     pub margin: i32,
@@ -48,7 +59,7 @@ pub struct Config {
     pub margin_x: Option<i32>,
     /// Gap from the top or bottom edge; takes `margin` when unset.
     pub margin_y: Option<i32>,
-    /// Screen pixels per sprite pixel.
+    /// Screen pixels per sprite pixel; the drawn dragons keep to the same size.
     pub scale: u32,
     /// Output to live on, by connector name; the first one to appear when unset.
     pub output: Option<String>,
@@ -59,13 +70,28 @@ pub struct Config {
     pub awake: f32,
     pub excited: f32,
     pub charging: f32,
-    /// Milliseconds between CPU readings.
+    /// CPU temperature that's too hot, in degrees Celsius.
+    pub hot: f32,
+    /// Percent of battery left that's worrying.
+    pub battery_low: f32,
+    /// Percent of memory in use that's too much.
+    pub memory_high: f32,
+    /// Milliseconds between readings.
     pub sample_interval: u64,
+    /// Font family for speech bubbles.
+    pub font: String,
+    /// How solid speech bubbles are, 0 to 1.
+    pub opacity: f32,
+    /// Blur what's behind a speech bubble, where the compositor can.
+    pub blur: bool,
+    pub colors: Theme,
 }
 
 impl Default for Config {
     fn default() -> Self {
         Self {
+            dragons: vec![NAMES[0].to_owned()],
+            roam: true,
             corner: Corner::BottomRight,
             margin: 24,
             margin_x: None,
@@ -77,9 +103,31 @@ impl Default for Config {
             awake: 10.0,
             excited: 50.0,
             charging: 85.0,
+            hot: 90.0,
+            battery_low: 20.0,
+            memory_high: 90.0,
             sample_interval: 2000,
+            font: "JetBrainsMono Nerd Font".to_owned(),
+            opacity: 0.8,
+            blur: true,
+            colors: Theme::default(),
         }
     }
+}
+
+fn deserialize_dragons<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<Vec<String>, D::Error> {
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Dragons {
+        One(String),
+        Several(Vec<String>),
+    }
+    Ok(match Dragons::deserialize(deserializer)? {
+        Dragons::One(name) => vec![name],
+        Dragons::Several(names) => names,
+    })
 }
 
 fn deserialize_layer<'de, D: Deserializer<'de>>(deserializer: D) -> Result<Layer, D::Error> {
@@ -125,6 +173,20 @@ impl Config {
         if !(config.awake <= config.excited && config.excited <= config.charging) {
             bail!("thresholds must rise: awake <= excited <= charging");
         }
+        if !(1..=MOST_DRAGONS).contains(&config.dragons.len()) {
+            bail!("dragons must name between 1 and {MOST_DRAGONS}");
+        }
+        for name in &config.dragons {
+            if !NAMES.contains(&name.as_str()) {
+                bail!(
+                    "no dragon is called `{name}`, there are: {}",
+                    NAMES.join(", ")
+                );
+            }
+        }
+        if !(0.0..=1.0).contains(&config.opacity) {
+            bail!("opacity must be between 0 and 1");
+        }
         if config.sample_interval < 250 {
             bail!("sample_interval must be at least 250 milliseconds");
         }
@@ -136,6 +198,19 @@ impl Config {
             awake: self.awake,
             excited: self.excited,
             charging: self.charging,
+            hot: self.hot,
+            battery_low: self.battery_low,
+            memory_high: self.memory_high,
+        }
+    }
+
+    pub fn limits(&self) -> Limits {
+        Limits {
+            busy: self.excited,
+            charging: self.charging,
+            memory: self.memory_high,
+            hot: self.hot,
+            battery: self.battery_low,
         }
     }
 
@@ -145,11 +220,15 @@ impl Config {
 }
 
 fn config_path() -> Option<PathBuf> {
-    let base = std::env::var_os("XDG_CONFIG_HOME")
+    Some(xdg_dir("XDG_CONFIG_HOME", ".config")?.join(CONFIG_RELATIVE_PATH))
+}
+
+/// The directory in `variable`, or `fallback` in the home directory.
+pub fn xdg_dir(variable: &str, fallback: &str) -> Option<PathBuf> {
+    std::env::var_os(variable)
         .filter(|dir| !dir.is_empty())
         .map(PathBuf::from)
-        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".config")))?;
-    Some(base.join(CONFIG_RELATIVE_PATH))
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(fallback)))
 }
 
 #[cfg(test)]
@@ -166,7 +245,9 @@ mod tests {
     #[test]
     fn reads_every_key() {
         let config = Config::parse(
-            r#"
+            r##"
+            dragons = ["flint", "tansy"]
+            roam = false
             corner = "top-left"
             margin = 8
             margin_x = 12
@@ -178,8 +259,18 @@ mod tests {
             awake = 5
             excited = 40
             charging = 90
+            hot = 80
+            battery_low = 15
+            memory_high = 95
             sample_interval = 1000
-            "#,
+            font = "Iosevka"
+            opacity = 1
+            blur = false
+
+            [colors]
+            pine = "#112233"
+            accent = "#445566"
+            "##,
         )
         .unwrap();
         assert_eq!(Corner::TopLeft, config.corner);
@@ -190,6 +281,39 @@ mod tests {
         assert_eq!(Some("DP-1"), config.output.as_deref());
         assert_eq!(Layer::Top, config.layer);
         assert!(config.mirrored());
+        assert_eq!(["flint", "tansy"], config.dragons.as_slice());
+        assert_eq!(80.0, config.thresholds().hot);
+        assert_eq!("Iosevka", config.font);
+        assert_ne!(Theme::default(), config.colors);
+    }
+
+    #[test]
+    fn a_config_from_before_the_other_dragons_still_works() {
+        let config = Config::parse("corner = \"bottom-left\"\nmargin_y = 0").unwrap();
+        assert_eq!(["juniper"], config.dragons.as_slice());
+        assert_eq!(
+            (24, 0),
+            (config.horizontal_margin(), config.vertical_margin())
+        );
+        assert!(!config.mirrored());
+    }
+
+    #[test]
+    fn takes_one_dragon_or_a_list() {
+        let dragons = |text: &str| Config::parse(text).map(|c| c.dragons);
+        assert_eq!(
+            vec!["toothless"],
+            dragons("dragons = \"toothless\"").unwrap()
+        );
+        assert_eq!(vec!["flint"], dragons("dragons = [\"flint\"]").unwrap());
+        assert!(dragons("dragons = []").is_err());
+        assert!(dragons("dragons = \"nobody\"").is_err());
+    }
+
+    #[test]
+    fn the_example_is_the_defaults() {
+        let example = Config::parse(include_str!("../config.example.toml")).unwrap();
+        assert_eq!(format!("{:?}", Config::default()), format!("{example:?}"));
     }
 
     #[test]
@@ -206,5 +330,7 @@ mod tests {
         assert!(Config::parse("scale = 0").is_err());
         assert!(Config::parse("awake = 60").is_err());
         assert!(Config::parse("colour = \"black\"").is_err());
+        assert!(Config::parse("opacity = 2").is_err());
+        assert!(Config::parse("[colors]\npine = \"green\"").is_err());
     }
 }

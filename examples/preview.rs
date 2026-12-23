@@ -1,105 +1,182 @@
-//! Writes every pose side by side to a PPM sheet, for looking at the sprites
-//! without a compositor: `cargo run --example preview -- sheet.ppm`
+//! Draws every dragon in every mood to a PNG, for looking at the art without a
+//! compositor: `cargo run --example preview -- sheet.png [dragon|bubbles] [scale]`
 
-use std::io::Write;
+use anyhow::{Context, Result};
+use tiny_skia::{Color, Pixmap, PixmapPaint, Transform};
+use toothless::bubble::{self, Words};
+use toothless::config::Config;
+use toothless::dragon;
+use toothless::paint::{HEIGHT, Painter, WIDTH};
+use toothless::rig::Pose;
+use toothless::sense::{Battery, Readings};
+use toothless::text::Font;
+use toothless::theme::Theme;
 
-use toothless::art::{Art, Face, HEIGHT, Pose, WIDTH};
-use toothless::bubble::{self, Bubble};
-use toothless::sprite::BYTES_PER_PIXEL;
+fn poses() -> Vec<Pose> {
+    let awake = Pose {
+        time: 1.3,
+        ..Pose::default()
+    };
+    vec![
+        Pose { curl: 1.0, ..awake },
+        awake,
+        Pose {
+            stride: 1.0,
+            gait: 0.12,
+            gaze: (0.8, -0.6),
+            ..awake
+        },
+        Pose {
+            wings: 1.0,
+            flight: 1.0,
+            ..awake
+        },
+        Pose {
+            wings: -0.8,
+            flight: 1.0,
+            ..awake
+        },
+        Pose {
+            joy: 1.0,
+            hop: 6.0,
+            ..awake
+        },
+        Pose {
+            droop: 1.0,
+            ..awake
+        },
+        Pose {
+            heat: 1.0,
+            wings: 0.4,
+            ..awake
+        },
+        Pose {
+            puff: 1.0,
+            lids: 0.3,
+            ..awake
+        },
+        Pose {
+            power: 1.0,
+            wings: 0.7,
+            mouth: 0.8,
+            ..awake
+        },
+    ]
+}
 
-const SCALE: usize = 6;
+fn main() -> Result<()> {
+    let mut args = std::env::args().skip(1);
+    let path = args.next().unwrap_or_else(|| "sheet.png".to_owned());
+    let only = args.next().filter(|name| name != "all");
+    let scale: f32 = args.next().map_or(Ok(2.0), |s| s.parse())?;
 
-fn main() -> anyhow::Result<()> {
-    let path = std::env::args()
-        .nth(1)
-        .unwrap_or_else(|| "sheet.ppm".to_owned());
-    let art = Art::load()?;
-    let bubble = Bubble::load()?;
-    // each pose, and the CPU reading he's asked about over some of them
-    let poses = [
-        (
-            Pose::Sleep {
-                breath: false,
-                snore: 0,
-            },
-            None,
-        ),
-        (
-            Pose::Sleep {
-                breath: true,
-                snore: 3,
-            },
-            Some(4.0),
-        ),
-        (
-            Pose::Sit {
-                face: Face::Plain,
-                wing: false,
-                hop: 0,
-            },
-            None,
-        ),
-        (
-            Pose::Sit {
-                face: Face::Blink,
-                wing: false,
-                hop: 0,
-            },
-            Some(27.0),
-        ),
-        (
-            Pose::Sit {
-                face: Face::Plain,
-                wing: true,
-                hop: 2,
-            },
-            Some(68.0),
-        ),
-        (
-            Pose::Sit {
-                face: Face::Happy,
-                wing: false,
-                hop: 0,
-            },
-            None,
-        ),
-        (Pose::Charge { glow: 3 }, Some(100.0)),
-    ];
+    if only.as_deref() == Some("bubbles") {
+        return bubbles(&path, scale);
+    }
+    let theme = Theme::default();
+    let dragons: Vec<_> = dragon::all()?
+        .into_iter()
+        .filter(|d| only.as_deref().is_none_or(|name| d.name() == name))
+        .collect();
+    let (w, h) = ((WIDTH * scale) as u32, (HEIGHT * scale) as u32);
+    let poses = poses();
+    // one dragon wraps onto two rows; a crowd gets a row each
+    let columns = if dragons.len() == 1 { 5 } else { poses.len() };
+    let rows = (dragons.len() * poses.len()).div_ceil(columns);
 
-    let (w, h) = (WIDTH * SCALE, (bubble::HEIGHT + HEIGHT) * SCALE);
-    let mut sheet = vec![0u8; poses.len() * w * h * 3];
-    let mut frame = vec![0u8; w * h * BYTES_PER_PIXEL];
-    for (i, (pose, usage)) in poses.into_iter().enumerate() {
-        let (strip, below) = frame.split_at_mut(bubble::HEIGHT * SCALE * w * BYTES_PER_PIXEL);
-        match usage {
-            Some(usage) => bubble
-                .render(&bubble::cpu(Some(usage)), false, false)
-                .blit(strip, SCALE, false),
-            None => strip.fill(0),
+    let mut sheet = Pixmap::new(w * columns as u32, h * rows as u32).context("an empty sheet")?;
+    sheet.fill(Color::from_rgba8(0x26, 0x23, 0x3a, 0xff));
+    for (i, (dragon, pose)) in dragons
+        .iter()
+        .flat_map(|d| poses.iter().map(move |pose| (d, pose)))
+        .enumerate()
+    {
+        let mut cell = Pixmap::new(w, h).context("an empty cell")?;
+        // alternate cells sit on a light wallpaper
+        if (i / columns + i % columns) % 2 == 1 {
+            cell.fill(Color::from_rgba8(0x8c, 0x93, 0xa8, 0xff));
         }
-        art.render(pose).blit(below, SCALE, false);
-        for y in 0..h {
-            for x in 0..w {
-                let p = &frame[(y * w + x) * BYTES_PER_PIXEL..][..BYTES_PER_PIXEL];
-                // over a mid-grey wallpaper stand-in, checkered per cell
-                let bg = if ((x / SCALE) + (y / SCALE)).is_multiple_of(2) {
-                    0x3a
-                } else {
-                    0x44
-                };
-                let over = |c: u8| c as u32 + bg * (255 - p[3] as u32) / 255;
-                let at = (y * w * poses.len() + i * w + x) * 3;
-                sheet[at..at + 3].copy_from_slice(&[
-                    over(p[2]) as u8,
-                    over(p[1]) as u8,
-                    over(p[0]) as u8,
-                ]);
-            }
+        dragon::draw(
+            &**dragon,
+            &mut Painter::new(&mut cell, scale, false),
+            pose,
+            &theme,
+        );
+        sheet.draw_pixmap(
+            (i % columns) as i32 * w as i32,
+            (i / columns) as i32 * h as i32,
+            cell.as_ref(),
+            &PixmapPaint::default(),
+            Transform::identity(),
+            None,
+        );
+    }
+    sheet.save_png(path)?;
+    Ok(())
+}
+
+/// Every kind of speech bubble, over a dragon and under one.
+fn bubbles(path: &str, scale: f32) -> Result<()> {
+    let config = Config::default();
+    let font = Font::find(&config.font)?;
+    let readings = Readings {
+        cpu: Some(27.0),
+        memory: Some(81.0),
+        temperature: Some(92.0),
+        battery: Some(Battery {
+            level: 64.0,
+            plugged: false,
+        }),
+        ..Readings::default()
+    };
+    let said = |text: &str| Words::Said(text.to_owned());
+    let words = [
+        bubble::meters(&readings, &config.limits()),
+        said("hello"),
+        said(
+            "the build finished, and every one of the tests passed, so go and have a cup of tea before the next one",
+        ),
+    ];
+    let dragons = dragon::all()?;
+    let (w, strip, frame) = (
+        (WIDTH * scale) as u32,
+        (bubble::HEIGHT * scale) as u32,
+        (HEIGHT * scale) as u32,
+    );
+    let columns = words.len() as u32 * 2;
+    let mut sheet = Pixmap::new(w * columns, strip + frame).context("an empty sheet")?;
+    sheet.fill(Color::from_rgba8(0x56, 0x52, 0x6e, 0xff));
+    for i in 0..columns {
+        let below = i >= words.len() as u32;
+        let mut cell = Pixmap::new(w, strip).context("an empty cell")?;
+        bubble::draw(
+            &mut Painter::new(&mut cell, scale, false),
+            &words[i as usize % words.len()],
+            &font,
+            &config.colors,
+            config.opacity,
+            below,
+            below,
+        );
+        let mut dragon = Pixmap::new(w, frame).context("an empty cell")?;
+        dragon::draw(
+            &*dragons[i as usize],
+            &mut Painter::new(&mut dragon, scale, below),
+            &Pose::default(),
+            &config.colors,
+        );
+        let (bubble_y, dragon_y) = if below { (frame, 0) } else { (0, strip) };
+        for (pixels, y) in [(cell, bubble_y), (dragon, dragon_y)] {
+            sheet.draw_pixmap(
+                (i * w) as i32,
+                y as i32,
+                pixels.as_ref(),
+                &PixmapPaint::default(),
+                Transform::identity(),
+                None,
+            );
         }
     }
-
-    let mut out = std::fs::File::create(path)?;
-    write!(out, "P6\n{} {}\n255\n", w * poses.len(), h)?;
-    out.write_all(&sheet)?;
+    sheet.save_png(path)?;
     Ok(())
 }

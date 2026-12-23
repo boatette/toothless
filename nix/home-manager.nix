@@ -11,7 +11,7 @@ let
 in
 {
   options.programs.toothless = {
-    enable = lib.mkEnableOption "toothless, a Night Fury that lives in the corner of your Wayland desktop";
+    enable = lib.mkEnableOption "toothless, small dragons that live on your Wayland desktop";
 
     package = lib.mkOption {
       type = lib.types.package;
@@ -31,9 +31,12 @@ in
       default = { };
       example = lib.literalExpression ''
         {
+          dragons = [
+            "juniper"
+            "flint"
+          ];
           corner = "bottom-left";
-          scale = 3;
-          excited = 40;
+          colors.accent = "#c4a7e7";
         }
       '';
       description = "Settings written to $XDG_CONFIG_HOME/toothless/config.toml, see config.example.toml";
@@ -49,7 +52,7 @@ in
 
     systemd.user.services.toothless = lib.mkIf cfg.systemd.enable {
       Unit = {
-        Description = "A Night Fury that lives in the corner of your Wayland desktop";
+        Description = "Small dragons that live on your Wayland desktop";
         PartOf = [ "graphical-session.target" ];
         After = [ "graphical-session.target" ];
         ConditionEnvironment = "WAYLAND_DISPLAY";

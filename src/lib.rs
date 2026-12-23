@@ -1,7 +1,14 @@
 pub mod app;
-pub mod art;
 pub mod bubble;
 pub mod config;
-pub mod cpu;
+pub mod den;
+pub mod dragon;
+pub mod ipc;
+pub mod paint;
 pub mod pet;
-pub mod sprite;
+pub mod rig;
+pub mod sense;
+pub mod spring;
+pub mod state;
+pub mod text;
+pub mod theme;

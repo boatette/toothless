@@ -1,5 +1,5 @@
 {
-  description = "a Night Fury that lives in the corner of your Wayland desktop";
+  description = "small dragons that live on your Wayland desktop";
 
   inputs = {
     nixpkgs.url = "github:nixos/nixpkgs?ref=nixos-unstable";
@@ -24,7 +24,7 @@
           cargoLock.lockFile = ./Cargo.lock;
 
           meta = {
-            description = "A Night Fury that lives in the corner of your Wayland desktop";
+            description = "Small dragons that live on your Wayland desktop";
             license = pkgs.lib.licenses.mit;
             mainProgram = "toothless";
             platforms = pkgs.lib.platforms.linux;

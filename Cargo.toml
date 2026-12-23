@@ -1,19 +1,25 @@
 [package]
 name = "toothless"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
-description = "A Night Fury that lives in the corner of your Wayland desktop"
+description = "Small dragons that live on your Wayland desktop"
 license = "MIT"
 
 [dependencies]
 anyhow = "1"
+fontdb = { version = "0.24", default-features = false, features = ["std", "fs", "memmap", "fontconfig"] }
 env_logger = { version = "0.11", default-features = false, features = ["auto-color", "humantime"] }
 libc = "0.2"
 log = "0.4"
 serde = { version = "1", features = ["derive"] }
 smithay-client-toolkit = { version = "0.21", default-features = false }
+tiny-skia = { version = "0.12", default-features = false, features = ["std", "simd"] }
 toml = "1"
+ttf-parser = "0.25"
 wayland-client = "0.31"
+
+[dev-dependencies]
+tiny-skia = { version = "0.12", default-features = false, features = ["png-format"] }
 
 [profile.release]
 lto = true

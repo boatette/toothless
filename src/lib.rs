@@ -1,5 +1,4 @@
 pub mod app;
-pub mod art;
 pub mod bubble;
 pub mod config;
 pub mod den;
@@ -10,7 +9,6 @@ pub mod pet;
 pub mod rig;
 pub mod sense;
 pub mod spring;
-pub mod sprite;
 pub mod state;
 pub mod text;
 pub mod theme;

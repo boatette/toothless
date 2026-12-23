@@ -246,7 +246,7 @@ mod tests {
     fn reads_every_key() {
         let config = Config::parse(
             r##"
-            dragons = ["flint", "tansy"]
+            dragons = ["nadder", "gronckle"]
             roam = false
             corner = "top-left"
             margin = 8
@@ -281,7 +281,7 @@ mod tests {
         assert_eq!(Some("DP-1"), config.output.as_deref());
         assert_eq!(Layer::Top, config.layer);
         assert!(config.mirrored());
-        assert_eq!(["flint", "tansy"], config.dragons.as_slice());
+        assert_eq!(["nadder", "gronckle"], config.dragons.as_slice());
         assert_eq!(80.0, config.thresholds().hot);
         assert_eq!("Iosevka", config.font);
         assert_ne!(Theme::default(), config.colors);
@@ -290,7 +290,7 @@ mod tests {
     #[test]
     fn a_config_from_before_the_other_dragons_still_works() {
         let config = Config::parse("corner = \"bottom-left\"\nmargin_y = 0").unwrap();
-        assert_eq!(["juniper"], config.dragons.as_slice());
+        assert_eq!(["nightfury"], config.dragons.as_slice());
         assert_eq!(
             (24, 0),
             (config.horizontal_margin(), config.vertical_margin())
@@ -302,10 +302,10 @@ mod tests {
     fn takes_one_dragon_or_a_list() {
         let dragons = |text: &str| Config::parse(text).map(|c| c.dragons);
         assert_eq!(
-            vec!["toothless"],
-            dragons("dragons = \"toothless\"").unwrap()
+            vec!["nightmare"],
+            dragons("dragons = \"nightmare\"").unwrap()
         );
-        assert_eq!(vec!["flint"], dragons("dragons = [\"flint\"]").unwrap());
+        assert_eq!(vec!["nadder"], dragons("dragons = [\"nadder\"]").unwrap());
         assert!(dragons("dragons = []").is_err());
         assert!(dragons("dragons = \"nobody\"").is_err());
     }

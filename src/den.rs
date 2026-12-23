@@ -22,7 +22,7 @@ use crate::dragon::{self, Dragon};
 use crate::paint::{self, Painter};
 use crate::pet::Pet;
 use crate::sense::Readings;
-use crate::sprite::BYTES_PER_PIXEL;
+const BYTES_PER_PIXEL: usize = 4;
 use crate::text::Font;
 
 /// How long the meters stay up.

@@ -4,19 +4,17 @@ Small dragons that live on your Wayland desktop and react to how your computer i
 
 | Dragon | |
 | --- | --- |
-| `juniper` | a shaggy forest drake with twig antlers and wings of leaves; the default |
-| `marzipan` | a snail-shelled dragon that floats on its own steam |
-| `halyard` | a ribbon-bodied dragon that swims through the air |
-| `tansy` | a moth dragon with feathery antennae and patterned wings |
-| `flint` | a tall wading dragon with a lantern on its tail |
-| `toothless` | the original pixel sprite |
+| `nightfury` | a sleek Night Fury with wide ear-plates and a red prosthetic tailfin; the default |
+| `nadder` | a Deadly Nadder with a fanned crown of spines and a nasal horn |
+| `nightmare` | a Monstrous Nightmare with sweeping horns and a fiery temper |
+| `gronckle` | a plump Gronckle with pebbled hide and buzzy little wings |
 
 | When | They |
 | --- | --- |
 | CPU under 10% | curl up asleep |
 | 10–50% | sit up, look around and wander along the edge of the screen |
 | 50–85% | hop and flap, faster the busier it gets |
-| over 85% | show off: a whirl of leaves, a boiling shell, a glowing knot, bright dust, sparks |
+| over 85% | show off: plasma sparks, flying spines, rising flames, spitting lava |
 | CPU over 90° | pant and fan themselves |
 | battery under 20% | droop, until you plug it in |
 | memory over 90%, or programs stuck waiting for it | look overstuffed |
@@ -59,17 +57,17 @@ cargo run     # in a running Wayland session
 nix build     # or build the package outright
 ```
 
-The dragons are drawn in code, one file each in [`src/dragon/`](src/dragon/), all from the same `Pose` in `src/rig.rs`. The pixel sprite is text grids in [`sprites/`](sprites/), one character per pixel. To look at them without a compositor:
+The dragons are drawn in code, one file each in [`src/dragon/`](src/dragon/), all from the same `Pose` in `src/rig.rs`. To look at them without a compositor:
 
 ```sh
-cargo run --example preview -- sheet.png             # every dragon in every mood
-cargo run --example preview -- sheet.png juniper 3   # one of them, three times the size
-cargo run --example preview -- sheet.png bubbles     # the speech bubbles
+cargo run --example preview -- sheet.png               # every dragon in every mood
+cargo run --example preview -- sheet.png nightfury 3   # one of them, three times the size
+cargo run --example preview -- sheet.png bubbles       # the speech bubbles
 ```
 
 ## Configuration
 
-`~/.config/toothless/config.toml`. Every key is optional; see [`config.example.toml`](config.example.toml) for all of them and their defaults. The colours are Rosé Pine until you change them in `[colors]`, which recolours every dragon but the pixel one.
+`~/.config/toothless/config.toml`. Every key is optional; see [`config.example.toml`](config.example.toml) for all of them and their defaults. The colours are Rosé Pine until you change them in `[colors]`, which recolours every dragon.
 
 ## Home Manager
 
@@ -90,7 +88,7 @@ cargo run --example preview -- sheet.png bubbles     # the speech bubbles
   programs.toothless = {
     enable = true;
     settings = {
-      dragons = "juniper";
+      dragons = "nightfury";
       corner = "bottom-right";
     };
   };
@@ -99,4 +97,4 @@ cargo run --example preview -- sheet.png bubbles     # the speech bubbles
 
 This installs them and starts them from a systemd user service bound to `graphical-session.target`.
 
-Toothless and *How to Train Your Dragon* belong to DreamWorks Animation. The pixel sprite is personal fan art; the other dragons are original and nothing to do with it.
+Toothless and *How to Train Your Dragon* belong to DreamWorks Animation. These dragons are personal fan art.

@@ -160,7 +160,7 @@ fn bubbles(path: &str, scale: f32) -> Result<()> {
         );
         let mut dragon = Pixmap::new(w, frame).context("an empty cell")?;
         dragon::draw(
-            &*dragons[i as usize],
+            &*dragons[i as usize % dragons.len()],
             &mut Painter::new(&mut dragon, scale, below),
             &Pose::default(),
             &config.colors,

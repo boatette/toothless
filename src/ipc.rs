@@ -189,7 +189,7 @@ mod tests {
         for (line, command) in [
             ("dragon next", Command::Next),
             ("dragon  prev", Command::Previous),
-            ("dragon tansy\n", Command::Dragon("tansy".to_owned())),
+            ("dragon nadder\n", Command::Dragon("nadder".to_owned())),
             ("say hello  there", Command::Say("hello  there".to_owned())),
             ("trick", Command::Trick),
             ("feed", Command::Feed),

@@ -52,11 +52,14 @@ mod tests {
 
     #[test]
     fn remembers_until_the_config_changes() {
-        let juniper = names(&["juniper"]);
-        assert_eq!(Some(names(&["tansy"])), parse("juniper\ntansy\n", &juniper));
-        assert_eq!(None, parse("flint\ntansy\n", &juniper));
-        assert_eq!(None, parse("juniper\nnobody\n", &juniper));
-        assert_eq!(None, parse("juniper\ntansy flint\n", &juniper));
-        assert_eq!(None, parse("", &juniper));
+        let nightfury = names(&["nightfury"]);
+        assert_eq!(
+            Some(names(&["nadder"])),
+            parse("nightfury\nnadder\n", &nightfury)
+        );
+        assert_eq!(None, parse("gronckle\nnadder\n", &nightfury));
+        assert_eq!(None, parse("nightfury\nnobody\n", &nightfury));
+        assert_eq!(None, parse("nightfury\nnadder gronckle\n", &nightfury));
+        assert_eq!(None, parse("", &nightfury));
     }
 }

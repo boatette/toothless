@@ -1,11 +1,9 @@
 //! Every dragon, each drawn from the same `Pose`.
 
-mod classic;
-mod flint;
-mod halyard;
-mod juniper;
-mod marzipan;
-mod tansy;
+mod gronckle;
+mod nadder;
+mod nightfury;
+mod nightmare;
 
 use crate::paint::{self, Painter, Point};
 use crate::rig::Pose;
@@ -24,24 +22,15 @@ pub trait Dragon {
 }
 
 /// The name of every dragon, in the order scrolling goes through them.
-pub const NAMES: [&str; 6] = [
-    "juniper",
-    "marzipan",
-    "halyard",
-    "tansy",
-    "flint",
-    classic::NAME,
-];
+pub const NAMES: [&str; 4] = ["nightfury", "nadder", "nightmare", "gronckle"];
 
 /// Every dragon there is, in the order of `NAMES`.
 pub fn all() -> anyhow::Result<Vec<Box<dyn Dragon>>> {
     Ok(vec![
-        Box::new(juniper::Juniper),
-        Box::new(marzipan::Marzipan),
-        Box::new(halyard::Halyard),
-        Box::new(tansy::Tansy),
-        Box::new(flint::Flint),
-        Box::new(classic::Classic::load()?),
+        Box::new(nightfury::NightFury),
+        Box::new(nadder::Nadder),
+        Box::new(nightmare::Nightmare),
+        Box::new(gronckle::Gronckle),
     ])
 }
 
@@ -52,10 +41,6 @@ pub fn draw(dragon: &dyn Dragon, p: &mut Painter, pose: &Pose, theme: &Theme) {
     p.twirled(turn, |p| dragon.draw(p, pose, theme));
     if pose.snack > 0.0 {
         snack(p, dragon.head(pose), pose, theme);
-    }
-    // the pixel sprite brings its own snores
-    if dragon.name() == classic::NAME {
-        return;
     }
     let head = dragon.head(pose);
     if pose.curl > 0.8 {

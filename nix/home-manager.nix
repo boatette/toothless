@@ -32,8 +32,8 @@ in
       example = lib.literalExpression ''
         {
           dragons = [
-            "juniper"
-            "flint"
+            "nightfury"
+            "nadder"
           ];
           corner = "bottom-left";
           colors.accent = "#c4a7e7";

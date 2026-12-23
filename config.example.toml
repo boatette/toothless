@@ -1,10 +1,10 @@
 # ~/.config/toothless/config.toml. Every key is optional; these are the defaults.
 
-# Who lives on the desktop: juniper, marzipan, halyard, tansy, flint, or toothless
-# for the original pixel sprite. A list puts several out at once, up to six:
-# dragons = ["juniper", "flint"]
+# Who lives on the desktop: nightfury, nadder, nightmare, or gronckle.
+# A list puts several out at once, up to six:
+# dragons = ["nightfury", "nadder"]
 # Scrolling on one swaps it for the next, which is remembered until this changes.
-dragons = "juniper"
+dragons = "nightfury"
 
 # Wander along the edge of the screen. Off, they keep to the corner.
 roam = true

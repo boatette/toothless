@@ -131,8 +131,17 @@ fn star(at: Point, size: f32) -> tiny_skia::Path {
     paint::polygon(&points)
 }
 
-/// An eye that looks about, blinks, and creases up when its owner is happy.
-fn eye(p: &mut Painter, at: Point, radius: f32, iris: Colour, pose: &Pose, theme: &Theme) {
+/// An eye that looks about, blinks, and creases up when its owner is happy. `pupil` is how
+/// wide the pupil is across the iris: about 0.55 is round, 0.2 a slit.
+fn eye(
+    p: &mut Painter,
+    at: Point,
+    radius: f32,
+    iris: Colour,
+    pupil: f32,
+    pose: &Pose,
+    theme: &Theme,
+) {
     let ink = theme.base;
     let shut = pose.lids.max(pose.curl).max(pose.droop * 0.45);
     if pose.joy > 0.5 || shut > 0.85 {
@@ -161,7 +170,11 @@ fn eye(p: &mut Painter, at: Point, radius: f32, iris: Colour, pose: &Pose, theme
         at.1 + pose.gaze.1 * radius * 0.35 * open,
     );
     p.fill(
-        &paint::ellipse(look, radius * 0.55, radius * 0.68 * open),
+        &paint::ellipse(
+            look,
+            radius * pupil,
+            radius * 0.68_f32.max(pupil * 1.5) * open,
+        ),
         ink,
     );
     p.dot(

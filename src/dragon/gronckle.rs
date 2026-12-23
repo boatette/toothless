@@ -59,13 +59,19 @@ impl Gronckle {
         };
         let flap = pose.wings * 32.0;
         let degrees = 218.0 + buzz + flap;
-        let blade = leaf(at, 28.0, 11.0, degrees);
+        let blade = leaf(at, 24.0, 12.0, degrees);
         let fill = if near {
             stone.bump.mix(stone.belly, 0.35)
         } else {
             stone.shade
         };
         p.joined(&[&blade], fill, stone.line);
+        for spread in [-16.0_f32, 0.0, 16.0] {
+            let (sin, cos) = (degrees + spread).to_radians().sin_cos();
+            let reach = 17.0 - spread.abs() * 0.25;
+            let vein = curve(&[at, (at.0 + cos * reach, at.1 + sin * reach)]);
+            p.stroke(&vein, stone.line.alpha(0.35), 1.1);
+        }
     }
 
     fn tail(p: &mut Painter, body: Point, pose: &Pose, stone: &Stone) {
@@ -80,6 +86,18 @@ impl Gronckle {
             stone.hide,
             stone.line,
         );
+        // knobbed all over, like a mace
+        let studs: Vec<_> = [150.0_f32, 200.0, 250.0, 100.0]
+            .iter()
+            .map(|&deg| {
+                let (sin, cos) = deg.to_radians().sin_cos();
+                leaf((tip.0 + cos * 6.0, tip.1 + sin * 5.0), 6.5, 2.6, deg)
+            })
+            .collect();
+        for stud in &studs {
+            p.joined(&[stud], stone.bump, stone.line);
+        }
+        p.joined(&[&ellipse(tip, 8.5, 7.2)], stone.hide, stone.line);
         p.dot((tip.0 - 2.0, tip.1 - 2.0), 2.0, stone.bump);
         p.dot((tip.0 + 3.0, tip.1 + 2.0), 1.6, stone.bump);
     }
@@ -89,10 +107,26 @@ impl Gronckle {
             return;
         }
         let tuck = pose.curl * 6.0;
-        for (dx, dy, near) in [(-11.0, 19.0, false), (10.0, 19.0, false), (-14.0, 21.0, true), (6.0, 21.0, true)] {
+        for (dx, dy, near) in [
+            (-11.0, 19.0, false),
+            (10.0, 19.0, false),
+            (-14.0, 21.0, true),
+            (6.0, 21.0, true),
+        ] {
             let at = (body.0 + dx, body.1 + dy - tuck);
             let fill = if near { stone.hide } else { stone.shade };
-            p.joined(&[&ellipse(at, 6.2, 5.0)], fill, stone.line);
+            let foot = (at.0 + 1.0, at.1 + 6.0);
+            p.joined(
+                &[
+                    &tube(&[(at.0, at.1 - 3.0, 6.0), (foot.0, foot.1, 4.6)]),
+                    &ellipse((foot.0 + 1.5, foot.1 + 1.5), 6.0, 3.4),
+                ],
+                fill,
+                stone.line,
+            );
+            for toe in [-2.0, 2.0, 6.0] {
+                p.dot((foot.0 + toe, foot.1 + 4.4), 1.1, stone.belly);
+            }
         }
     }
 
@@ -104,55 +138,74 @@ impl Gronckle {
         p.posed(at, (0.0, 0.0), tilt, (1.0, 1.0), |p| {
             let o = |x: f32, y: f32| (at.0 + x, at.1 + y);
 
-            // Little stubby crown bumps
-            for (dx, dy) in [(-6.0, -12.0), (1.0, -13.0), (-11.0, -7.0)] {
-                p.joined(&[&ellipse(o(dx, dy), 3.4, 3.0)], stone.bump, stone.line);
+            // knobs over the crown and down the back of the head
+            for (dx, dy, r) in [
+                (-7.0, -12.0, 3.4),
+                (0.0, -13.5, 3.0),
+                (-12.5, -7.0, 3.2),
+                (-14.5, 0.0, 2.8),
+            ] {
+                p.joined(&[&ellipse(o(dx, dy), r, r * 0.9)], stone.bump, stone.line);
             }
 
             let gape = pose
                 .mouth
                 .max(pose.heat * (0.4 + 0.25 * pose.sway(3.0, 0.0)))
                 .max(pose.power * 0.45);
-            if gape > 0.03 {
-                p.turned(o(6.0, 6.0), gape * 24.0, |p| {
-                    let jaw = blob(&[
-                        o(2.0, 4.0),
-                        o(20.0, 5.0),
-                        o(22.0, 9.0),
-                        o(13.0, 12.0),
-                        o(2.0, 11.0),
-                    ]);
-                    p.joined(&[&jaw], stone.shade, stone.line);
-                    p.fill(&ellipse(o(12.0, 6.5), 7.2, 2.6), stone.lava);
-                });
-            }
 
-            // Big blunt boulder head
+            // a blunt boulder of a head
             let skull = blob(&[
                 o(-14.0, 0.0),
                 o(-10.0, -11.5),
-                o(5.0, -12.5),
-                o(18.0, -7.0),
-                o(23.0, 1.5),
-                o(20.0, 9.0),
-                o(6.0, 11.5),
-                o(-9.0, 10.0),
+                o(4.0, -12.5),
+                o(15.0, -8.5),
+                o(20.0, -2.0),
+                o(18.0, 4.0),
+                o(4.0, 6.0),
+                o(-10.0, 8.0),
             ]);
             p.joined(&[&skull], stone.hide, stone.line);
+            p.dot(o(17.0, -2.5), 1.3, stone.line);
+            p.dot(o(10.0, -8.5), 1.9, stone.bump);
+            p.dot(o(14.5, -5.0), 1.5, stone.bump);
 
-            // Little upturned tusk
-            let tusk = leaf(o(17.5, 6.5), 6.0, 2.0, -78.0);
-            p.joined(&[&tusk], stone.belly, stone.line);
+            if gape > 0.03 {
+                p.fill(&ellipse(o(12.0, 5.5), 8.0, 1.0 + gape * 5.0), stone.lava);
+            }
+            // the jutting underbite, with a pair of tusks turned up over the lip
+            p.turned(o(-2.0, 5.0), gape * 22.0, |p| {
+                for (x, len) in [(20.5, 6.5), (13.5, 5.0)] {
+                    let tusk = leaf(o(x, 4.0), len, 1.8, -96.0);
+                    p.joined(&[&tusk], stone.belly, stone.line);
+                }
+                let jaw = blob(&[
+                    o(-6.0, 4.5),
+                    o(8.0, 4.0),
+                    o(21.5, 3.0),
+                    o(24.0, 6.0),
+                    o(19.5, 10.0),
+                    o(4.0, 10.5),
+                    o(-6.0, 9.0),
+                ]);
+                p.joined(&[&jaw], stone.hide, stone.line);
+                p.stroke(
+                    &curve(&[o(21.5, 4.5), o(12.0, 5.3 + pose.joy * 1.5), o(1.0, 5.3)]),
+                    stone.line.alpha(0.6),
+                    1.2,
+                );
+                p.dot(o(7.0, 8.0), 1.4, stone.bump);
+                p.dot(o(14.0, 8.0), 1.2, stone.bump);
+            });
 
-            // Pebble bumps & nostrils
-            p.dot(o(14.0, -5.0), 2.2, stone.bump);
-            p.dot(o(19.0, 0.5), 1.6, stone.line);
-            p.stroke(
-                &curve(&[o(20.0, 6.0), o(13.0, 6.5 + pose.joy * 1.8), o(7.0, 5.5)]),
-                stone.line,
-                1.5,
-            );
-            eye(p, o(5.0, -3.0), 4.0, theme.gold, pose, theme);
+            eye(p, o(6.0, -2.5), 3.9, theme.gold, 0.55, pose, theme);
+            // a craggy brow, low over the eye
+            let brow = blob(&[
+                o(-1.0, -8.0),
+                o(6.0, -11.0 - pose.joy * 1.5),
+                o(12.0, -8.5),
+                o(7.0, -7.6),
+            ]);
+            p.joined(&[&brow], stone.hide, stone.line);
         });
     }
 

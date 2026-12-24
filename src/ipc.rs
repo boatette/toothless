@@ -38,6 +38,9 @@ pub enum Command {
     Wake,
     Go(Place),
     Status,
+    // easter eggs, so not in `USAGE`
+    Moonwalk,
+    MeltDown,
 }
 
 impl Command {
@@ -61,7 +64,9 @@ impl Command {
             ("sleep", "") => Self::Sleep,
             ("wake", "") => Self::Wake,
             ("status", "") => Self::Status,
-            ("trick" | "feed" | "sleep" | "wake" | "status", _) => {
+            ("moonwalk", "") => Self::Moonwalk,
+            ("meltdown", "") => Self::MeltDown,
+            ("trick" | "feed" | "sleep" | "wake" | "status" | "moonwalk" | "meltdown", _) => {
                 bail!("{verb} doesn't take anything after it")
             }
             _ => bail!("unknown command `{verb}`"),
@@ -197,6 +202,8 @@ mod tests {
             ("wake", Command::Wake),
             ("go center", Command::Go(Place::Centre)),
             ("status", Command::Status),
+            ("moonwalk", Command::Moonwalk),
+            ("meltdown", Command::MeltDown),
         ] {
             assert_eq!(command, Command::parse(line).unwrap(), "{line}");
         }

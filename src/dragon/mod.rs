@@ -5,8 +5,8 @@ mod nadder;
 mod nightfury;
 mod nightmare;
 
-use crate::paint::{self, Painter, Point};
-use crate::rig::Pose;
+use crate::paint::{self, GROUND, Painter, Point, WIDTH};
+use crate::rig::{Pose, lerp};
 use crate::theme::{Colour, Theme};
 
 pub trait Dragon {
@@ -34,8 +34,35 @@ pub fn all() -> anyhow::Result<Vec<Box<dyn Dragon>>> {
     ])
 }
 
+/// How far through a meltdown the dragon goes up in smoke.
+const BURST: f32 = 0.65;
+
 /// Draws `dragon` with whatever its mood puts in the air around it.
 pub fn draw(dragon: &dyn Dragon, p: &mut Painter, pose: &Pose, theme: &Theme) {
+    if pose.festive {
+        snow(p, pose, theme);
+    }
+    if pose.meltdown >= BURST {
+        ashes(p, pose, (pose.meltdown - BURST) / (1.0 - BURST), theme);
+        return;
+    }
+    let building = pose.meltdown / BURST;
+    if building > 0.0 {
+        p.glow(
+            (WIDTH / 2.0, 88.0),
+            30.0 + building * 45.0,
+            theme.love.mix(theme.gold, building).alpha(building),
+        );
+    }
+    // shaking harder and harder, or reeling
+    let shake = (pose.time * 71.0).sin() * building * building * 3.0;
+    let reel = pose.sway(0.8, 0.0) * pose.dizzy * 3.5;
+    p.posed((WIDTH / 2.0, GROUND), (shake, 0.0), reel, (1.0, 1.0), |p| {
+        alive(dragon, p, pose, theme)
+    });
+}
+
+fn alive(dragon: &dyn Dragon, p: &mut Painter, pose: &Pose, theme: &Theme) {
     // a twirl is the whole dragon turning on the spot, so it narrows and comes back reversed
     let turn = (pose.twirl * std::f32::consts::TAU).cos();
     p.twirled(turn, |p| dragon.draw(p, pose, theme));
@@ -51,6 +78,119 @@ pub fn draw(dragon: &dyn Dragon, p: &mut Painter, pose: &Pose, theme: &Theme) {
     }
     if pose.heat > 0.05 {
         shimmer(p, head, pose, theme);
+    }
+    if pose.moonwalk > 0.05 {
+        notes(p, head, pose, theme);
+    }
+    if pose.dizzy > 0.05 {
+        stars(p, head, pose, theme);
+    }
+}
+
+/// What's left of a dragon that got far too hot, `t` of the way from the bang to the end:
+/// a flash, a ring of smoke, and a heap of ash that blinks.
+fn ashes(p: &mut Painter, pose: &Pose, t: f32, theme: &Theme) {
+    let middle = (WIDTH / 2.0, 90.0);
+    let heap = paint::blob(&[
+        (52.0, GROUND),
+        (62.0, GROUND - 9.0),
+        (76.0, GROUND - 17.0),
+        (90.0, GROUND - 14.0),
+        (102.0, GROUND - 5.0),
+        (108.0, GROUND),
+    ]);
+    p.joined(&[&heap], theme.muted, theme.base);
+    let open = if (pose.time * 1.3).fract() < 0.15 {
+        0.1
+    } else {
+        1.0
+    };
+    for x in [74.0, 86.0] {
+        p.fill(
+            &paint::ellipse((x, GROUND - 8.0), 3.4, 3.4 * open),
+            theme.text,
+        );
+        p.fill(
+            &paint::ellipse((x, GROUND - 8.0), 1.5, 1.5 * open),
+            theme.base,
+        );
+    }
+
+    let out = 1.0 - (1.0 - t) * (1.0 - t);
+    for i in 0..11 {
+        let angle = i as f32 / 11.0 * std::f32::consts::TAU;
+        let far = 8.0 + out * if i % 2 == 0 { 44.0 } else { 32.0 };
+        let at = (
+            middle.0 + angle.cos() * far,
+            middle.1 + angle.sin() * far * 0.6 - t * 16.0,
+        );
+        let smoke = theme.overlay.mix(theme.subtle, (i % 3) as f32 * 0.4);
+        p.dot(at, 8.0 + out * 6.0, smoke.alpha((1.0 - t) * 0.85));
+        let spark = (
+            middle.0 + angle.cos() * far * 1.35,
+            middle.1 + angle.sin() * far * 0.8,
+        );
+        p.fill(&star(spark, (1.0 - t) * 6.0), theme.gold);
+    }
+    let flash = (1.0 - t * 4.0).max(0.0);
+    if flash > 0.0 {
+        p.glow(middle, 70.0, theme.gold.alpha(flash));
+        p.dot(middle, 34.0 * flash, theme.text.alpha(flash));
+    }
+}
+
+fn snow(p: &mut Painter, pose: &Pose, theme: &Theme) {
+    for i in 0..12 {
+        let lane = i as f32;
+        let t = (pose.time * (0.07 + (lane * 0.37).fract() * 0.05) + lane * 0.618).fract();
+        let drift = pose.sway(0.12, lane * 0.23) * 5.0;
+        let at = (12.0 + lane * 12.4 + drift, 6.0 + t * (GROUND - 8.0));
+        let seen = (t * std::f32::consts::PI).sin();
+        p.dot(
+            at,
+            1.3 + (lane * 0.71).fract() * 1.2,
+            theme.text.alpha(seen * 0.8),
+        );
+    }
+}
+
+/// Something to moonwalk to.
+fn notes(p: &mut Painter, head: Point, pose: &Pose, theme: &Theme) {
+    // as with a snore, a mirrored note reads backwards
+    let flip = if p.mirrored() { -1.0 } else { 1.0 };
+    for i in 0..3 {
+        let t = (pose.time * 0.45 + i as f32 / 3.0).fract();
+        let at = (
+            head.0 - 16.0 + i as f32 * 15.0 + (t * 6.0).sin() * 3.0,
+            (head.1 - 18.0 - t * 26.0).max(16.0),
+        );
+        let colour = [theme.gold, theme.iris, theme.foam][i]
+            .alpha((t * std::f32::consts::PI).sin() * pose.moonwalk);
+        let stem = (at.0 + 2.6 * flip, at.1 - 11.0);
+        p.fill(&paint::ellipse(at, 3.3, 2.5), colour);
+        p.stroke(
+            &paint::zigzag(&[
+                (at.0 + 2.6 * flip, at.1),
+                stem,
+                (stem.0 + 4.5 * flip, stem.1 + 4.0),
+            ]),
+            colour,
+            1.6,
+        );
+    }
+}
+
+/// Stars going round its head.
+fn stars(p: &mut Painter, head: Point, pose: &Pose, theme: &Theme) {
+    for i in 0..5 {
+        let angle = (pose.time * 0.7 + i as f32 / 5.0) * std::f32::consts::TAU;
+        let at = (
+            head.0 + 2.0 + angle.cos() * 22.0,
+            head.1 - 19.0 + angle.sin() * 6.0,
+        );
+        // smaller round the back
+        let size = lerp(3.0, 5.0, 0.5 + angle.sin() * 0.5) * pose.dizzy;
+        p.fill(&star(at, size), theme.gold);
     }
 }
 
@@ -190,7 +330,6 @@ fn between<const N: usize>(
     b: [(f32, f32, f32); N],
     t: f32,
 ) -> [(f32, f32, f32); N] {
-    use crate::rig::lerp;
     std::array::from_fn(|i| {
         (
             lerp(a[i].0, b[i].0, t),
@@ -201,14 +340,13 @@ fn between<const N: usize>(
 }
 
 fn blend(a: Point, b: Point, t: f32) -> Point {
-    use crate::rig::lerp;
     (lerp(a.0, b.0, t), lerp(a.1, b.1, t))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::paint::{HEIGHT, WIDTH};
+    use crate::paint::HEIGHT;
     use tiny_skia::Pixmap;
 
     fn frame(dragon: &dyn Dragon, pose: Pose, mirrored: bool) -> Pixmap {
@@ -242,6 +380,26 @@ mod tests {
             },
             Pose {
                 power: 1.0,
+                ..awake
+            },
+            Pose {
+                moonwalk: 1.0,
+                ..awake
+            },
+            Pose {
+                dizzy: 1.0,
+                ..awake
+            },
+            Pose {
+                meltdown: 0.5,
+                ..awake
+            },
+            Pose {
+                meltdown: 0.9,
+                ..awake
+            },
+            Pose {
+                festive: true,
                 ..awake
             },
         ];

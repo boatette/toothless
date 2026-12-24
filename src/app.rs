@@ -36,7 +36,8 @@ use crate::config::Config;
 use crate::den::{self, Den, Home, Studio};
 use crate::dragon::{self, Dragon};
 use crate::ipc::{self, Command, Server};
-use crate::pet::{Mood, Pet};
+use crate::pet::{self, Mood, Pet};
+use crate::season;
 use crate::sense::{Readings, Senses};
 use crate::state;
 use crate::text::Font;
@@ -53,6 +54,8 @@ const SCROLL_STEP: f64 = 120.0;
 const SCROLL_PIXELS: f64 = 15.0;
 /// How far apart several dragons start out, in design units.
 const SPACING: f32 = 150.0;
+/// Degrees Celsius that no dragon could live through, nor any computer.
+const LUDICROUS: f32 = 1000.0;
 
 /// The left button, held down on a dragon.
 struct Grab {
@@ -89,6 +92,11 @@ pub struct App {
     grab: Option<Grab>,
     scrolled: f64,
     next_sample: Instant,
+    /// Whether it has been cooler than `LUDICROUS` since starting. Whatever restarts him
+    /// after a meltdown would otherwise have him at it for ever over a broken sensor.
+    cooled: bool,
+    /// When a meltdown ends, and everything with it.
+    ends: Option<Instant>,
 }
 
 impl App {
@@ -144,6 +152,8 @@ impl App {
             grab: None,
             scrolled: 0.0,
             next_sample: Instant::now(),
+            cooled: false,
+            ends: None,
         })
     }
 
@@ -268,9 +278,25 @@ impl App {
             Command::Feed => self.dens.iter_mut().for_each(|den| den.pet.feed()),
             Command::Sleep => self.dens.iter_mut().for_each(|den| den.pet.sleep()),
             Command::Wake => self.dens.iter_mut().for_each(|den| den.pet.wake()),
+            Command::Moonwalk => self.dens.iter_mut().for_each(|den| den.pet.moonwalk()),
+            Command::MeltDown => self.melt_down(LUDICROUS),
         }
         self.dens.iter_mut().for_each(Den::nudge);
         String::new()
+    }
+
+    /// Far too hot to go on: every dragon goes up in smoke, and then the process ends.
+    fn melt_down(&mut self, degrees: f32) {
+        if self.ends.is_some() {
+            return;
+        }
+        log::warn!("{degrees:.0}° is too hot for any dragon, goodbye");
+        self.ends = Some(Instant::now() + Duration::from_secs_f32(pet::MELTDOWN));
+        for den in &mut self.dens {
+            den.pet.melt_down();
+            den.nudge();
+        }
+        self.dens[0].say(format!("{degrees:.0}°?! I think I'm going to—"));
     }
 
     fn status(&self) -> String {
@@ -325,7 +351,14 @@ impl App {
             // there's no telling how busy the CPU is until the second look
             readings.cpu = readings.cpu.or(self.readings.cpu);
             self.readings = readings;
+            match readings.temperature {
+                Some(degrees) if degrees < LUDICROUS => self.cooled = true,
+                Some(degrees) if self.cooled => self.melt_down(degrees),
+                _ => {}
+            }
+            let festive = season::snoggletog();
             for den in &mut self.dens {
+                den.pet.celebrate(festive);
                 let before = den.pet.mood();
                 den.pet.feel(readings);
                 if den.pet.mood() != before {
@@ -347,6 +380,7 @@ impl App {
         self.dens
             .iter_mut()
             .filter_map(|den| den.tick(now, &studio, qh))
+            .chain(self.ends)
             .fold(self.next_sample, Instant::min)
     }
 
@@ -761,6 +795,9 @@ pub fn run(config: Config) -> Result<()> {
     }
 
     loop {
+        if app.ends.is_some_and(|ends| Instant::now() >= ends) {
+            return Ok(());
+        }
         let deadline = app.tick(&qh);
         wait(&mut event_queue, &mut app, deadline)?;
     }

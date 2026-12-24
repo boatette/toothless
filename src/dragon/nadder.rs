@@ -34,7 +34,7 @@ impl Scales {
 
 impl Nadder {
     fn lift(pose: &Pose) -> f32 {
-        let bob = (pose.gait * std::f32::consts::TAU * 2.0).sin().abs() * pose.stride * 2.8;
+        let bob = pose.bob() * 2.8;
         pose.hop + bob + pose.flight * (9.0 + pose.sway(0.95, 0.2) * 2.5)
     }
 
@@ -118,10 +118,8 @@ impl Nadder {
 
     /// Strong bipedal hind legs.
     fn leg(p: &mut Painter, pose: &Pose, hip: Point, phase: f32, near: bool, scales: &Scales) {
-        let turn = (pose.gait + phase) * std::f32::consts::TAU;
-        let reach = turn.cos() * 10.0 * pose.stride;
-        let raise = turn.sin().max(0.0) * 7.0 * pose.stride;
-        let standing = (hip.0 + reach, GROUND - 4.0 - raise);
+        let (ahead, up) = pose.tread(phase);
+        let standing = (hip.0 + ahead * 10.0, GROUND - 4.0 - up * 7.0);
         let tucked = (hip.0 - 8.0, hip.1 + 18.0);
         let foot = blend(standing, tucked, pose.flight);
         let knee = (

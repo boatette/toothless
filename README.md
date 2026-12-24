@@ -47,6 +47,8 @@ toothless msg status             # JSON
 
 With several out, `dragon`, `say` and `go` are for the first; the rest are for all of them.
 
+They have a few habits that aren't listed here. If one ever goes up in smoke, that was toothless itself quitting and nothing else; the Home Manager service has it back a second later.
+
 ## Building
 
 ```sh
@@ -63,6 +65,7 @@ The dragons are drawn in code, one file each in [`src/dragon/`](src/dragon/), al
 cargo run --example preview -- sheet.png               # every dragon in every mood
 cargo run --example preview -- sheet.png nightfury 3   # one of them, three times the size
 cargo run --example preview -- sheet.png bubbles       # the speech bubbles
+cargo run --example preview -- sheet.png eggs          # spoilers
 ```
 
 ## Configuration

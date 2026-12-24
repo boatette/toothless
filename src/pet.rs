@@ -116,6 +116,8 @@ enum Doing {
     Resting,
     Walking {
         to: f32,
+        /// Backwards, with style.
+        moonwalk: bool,
     },
     Flying {
         from: f32,
@@ -130,6 +132,10 @@ enum Doing {
 
 const WALK: f32 = 46.0;
 const TRUDGE: f32 = 20.0;
+const MOONWALK: f32 = 38.0;
+/// How many of his wanders turn out to be a moonwalk: with one every half a minute or
+/// so, about two an hour if he's up the whole time.
+const MOONWALK_ODDS: f32 = 1.0 / 60.0;
 const FLY: f32 = 210.0;
 const GLIDE: f32 = 190.0;
 /// Trips shorter than this aren't worth taking off for.
@@ -137,6 +143,11 @@ const SHORT: f32 = 260.0;
 const JOY: f32 = 2.2;
 const TWIRL: f32 = 0.9;
 const SNACK: f32 = 0.7;
+const DIZZY: f32 = 4.5;
+/// Pats he can take in quick succession; he gets over one a second.
+const PATIENCE: f32 = 6.0;
+/// Seconds from getting ludicrously hot to being a heap of ash.
+pub const MELTDOWN: f32 = 6.0;
 /// How long he stays up after being told to wake, or to go somewhere.
 const ROUSED: f32 = 60.0;
 /// How long he stays up once the CPU has woken him, so a blip doesn't have him
@@ -164,6 +175,8 @@ struct Muscles {
     look_y: Spring,
     stride: Spring,
     hop: Spring,
+    moonwalk: Spring,
+    dizzy: Spring,
 }
 
 impl Muscles {
@@ -185,10 +198,12 @@ impl Muscles {
             look_y: Spring::new(0.0, 0.92, 220.0),
             stride: Spring::new(0.0, 0.92, 200.0),
             hop: Spring::new(0.0, 0.42, 260.0),
+            moonwalk: Spring::new(0.0, 0.92, 200.0),
+            dizzy: soft(0.0),
         }
     }
 
-    fn all(&mut self) -> [&mut Spring; 14] {
+    fn all(&mut self) -> [&mut Spring; 16] {
         [
             &mut self.curl,
             &mut self.wings,
@@ -204,6 +219,8 @@ impl Muscles {
             &mut self.look_y,
             &mut self.stride,
             &mut self.hop,
+            &mut self.moonwalk,
+            &mut self.dizzy,
         ]
     }
 }
@@ -232,6 +249,12 @@ pub struct Pet {
     snack: f32,
     chew: f32,
     roused: f32,
+    dizzy: f32,
+    /// Pats he hasn't got over yet.
+    fuss: f32,
+    /// How long he's been melting down, if he is.
+    melting: Option<f32>,
+    festive: bool,
     blink_in: f32,
     glance_in: f32,
     wander_in: f32,
@@ -264,6 +287,10 @@ impl Pet {
             snack: 0.0,
             chew: 0.0,
             roused: 0.0,
+            dizzy: 0.0,
+            fuss: 0.0,
+            melting: None,
+            festive: false,
             blink_in: 3.0,
             glance_in: 2.0,
             wander_in: 0.0,
@@ -324,10 +351,64 @@ impl Pet {
         self.mood = mood;
     }
 
-    /// A pat: he hops and beams for a couple of seconds, whatever his mood.
+    /// Whether it's Snoggletog.
+    pub fn celebrate(&mut self, festive: bool) {
+        self.festive = festive;
+    }
+
+    /// A pat: he hops and beams for a couple of seconds, whatever his mood. Too many at
+    /// once make his head spin.
     pub fn poke(&mut self) {
         self.put_to_bed = false;
-        self.cheer();
+        self.fuss += 1.0;
+        if self.fuss > PATIENCE {
+            self.fuss = 0.0;
+            self.dizzy = DIZZY;
+            self.joy = 0.0;
+            self.roused = self.roused.max(DIZZY + 1.0);
+        }
+        if self.dizzy > 0.0 {
+            self.muscles.hop.kick(60.0);
+        } else {
+            self.cheer();
+        }
+    }
+
+    /// Slides off backwards towards wherever there's more room, and finishes with a twirl.
+    pub fn moonwalk(&mut self) {
+        if self.melting.is_some() {
+            return;
+        }
+        self.wake();
+        // he can't do it in mid-air
+        if !matches!(self.doing, Doing::Resting | Doing::Walking { .. }) {
+            return;
+        }
+        let distance = self.between(140.0, 240.0);
+        let right = self.x < self.room.0 / 2.0;
+        let to = if right {
+            self.x + distance
+        } else {
+            self.x - distance
+        }
+        .clamp(0.0, self.room.0);
+        self.faces_left = right;
+        self.doing = Doing::Walking { to, moonwalk: true };
+    }
+
+    /// Far too hot: he shakes, glows and goes up in smoke over the next `MELTDOWN` seconds.
+    pub fn melt_down(&mut self) {
+        if self.melting.is_some() {
+            return;
+        }
+        self.wake();
+        self.melting = Some(0.0);
+        (self.joy, self.twirl, self.dizzy) = (0.0, 0.0, 0.0);
+        self.doing = match self.doing {
+            Doing::Walking { .. } => Doing::Resting,
+            Doing::Flying { .. } => Doing::Gliding,
+            other => other,
+        };
     }
 
     fn cheer(&mut self) {
@@ -400,7 +481,8 @@ impl Pet {
     }
 
     fn sleepy(&self) -> bool {
-        self.put_to_bed || (self.mood == Mood::Asleep && self.roused <= 0.0)
+        self.melting.is_none()
+            && (self.put_to_bed || (self.mood == Mood::Asleep && self.roused <= 0.0))
     }
 
     /// Whether he's asleep, which being told to can do whatever his mood.
@@ -415,6 +497,8 @@ impl Pet {
             || self.twirl > 0.0
             || self.snack > 0.0
             || self.chew > 0.0
+            || self.dizzy > 0.0
+            || self.melting.is_some()
             || matches!(self.mood, Mood::Excited | Mood::Charging | Mood::Hot) && !self.asleep()
             || !self.muscles.curl.settled()
             || !self.muscles.hop.settled()
@@ -427,7 +511,7 @@ impl Pet {
     /// only gets every frame while he's quick; a walk is under two pixels to a slow one.
     pub fn hold(&self) -> Duration {
         let airborne = !matches!(self.doing, Doing::Resting | Doing::Walking { .. });
-        let quick = airborne || self.twirl > 0.0 || self.snack > 0.0;
+        let quick = airborne || self.twirl > 0.0 || self.snack > 0.0 || self.melting.is_some();
         Duration::from_millis(if quick {
             16
         } else if self.lively() {
@@ -442,13 +526,16 @@ impl Pet {
     fn set_off(&mut self, to: f32) {
         let to = to.clamp(0.0, self.room.0);
         let distance = (to - self.x).abs();
-        if distance < 4.0 {
+        if distance < 4.0 || self.melting.is_some() {
             return;
         }
         self.faces_left = to < self.x;
         let grounded = matches!(self.mood, Mood::Drained | Mood::Stuffed | Mood::Hot);
         self.doing = if distance < SHORT || grounded || self.room.1 < 40.0 {
-            Doing::Walking { to }
+            Doing::Walking {
+                to,
+                moonwalk: false,
+            }
         } else {
             let peak = (distance * 0.22).clamp(50.0, 220.0).min(self.room.1);
             Doing::Flying {
@@ -469,6 +556,10 @@ impl Pet {
         // not while he's asleep, being fussed over, or busy with a mood
         let up_to_it = matches!(self.mood, Mood::Awake | Mood::Excited | Mood::Drained);
         if !self.roams || !up_to_it || self.sleepy() || self.joy > 0.0 || self.watching.is_some() {
+            return;
+        }
+        if self.mood != Mood::Drained && self.between(0.0, 1.0) < MOONWALK_ODDS {
+            self.moonwalk();
             return;
         }
         let far = self.between(0.0, 1.0) < 0.35 && self.mood != Mood::Drained;
@@ -495,14 +586,22 @@ impl Pet {
     fn travel(&mut self, seconds: f32) {
         match self.doing {
             Doing::Resting | Doing::Carried => {}
-            Doing::Walking { to } => {
+            Doing::Walking { to, moonwalk } => {
                 let slow = matches!(self.mood, Mood::Drained | Mood::Stuffed);
-                let speed = if slow { TRUDGE } else { WALK };
+                let speed = match moonwalk {
+                    true => MOONWALK,
+                    false if slow => TRUDGE,
+                    false => WALK,
+                };
                 self.gait += seconds * speed / 34.0;
                 let step = speed * seconds;
                 if (to - self.x).abs() <= step {
                     self.x = to;
                     self.doing = Doing::Resting;
+                    if moonwalk {
+                        self.twirl = TWIRL;
+                        self.cheer();
+                    }
                 } else {
                     self.x += step.copysign(to - self.x);
                 }
@@ -548,6 +647,10 @@ impl Pet {
         }
         let look = match self.watching {
             _ if self.sleepy() => (0.0, 0.0),
+            _ if self.dizzy > 0.0 => {
+                let (sin, cos) = (self.time * 8.0).sin_cos();
+                (cos, sin)
+            }
             Some((x, y)) => (x / 45.0, y / 45.0),
             None => self.glance,
         };
@@ -610,8 +713,13 @@ impl Pet {
             &mut self.twirl,
             &mut self.chew,
             &mut self.roused,
+            &mut self.dizzy,
+            &mut self.fuss,
         ] {
             *timer = (*timer - seconds).max(0.0);
+        }
+        if let Some(melting) = &mut self.melting {
+            *melting += seconds;
         }
         if self.snack > 0.0 {
             self.snack -= seconds;
@@ -639,10 +747,12 @@ impl Pet {
         muscles.curl.target = on(asleep);
         muscles.joy.target = on(self.joy > 0.0);
         muscles.droop.target = on(up && self.mood == Mood::Drained && self.joy <= 0.0);
-        muscles.heat.target = on(up && self.mood == Mood::Hot);
+        muscles.heat.target = on(self.melting.is_some() || up && self.mood == Mood::Hot);
         muscles.puff.target = on(self.mood == Mood::Stuffed);
         muscles.power.target = on(up && self.mood == Mood::Charging && self.joy <= 0.0);
         muscles.stride.target = on(matches!(self.doing, Doing::Walking { .. }));
+        muscles.moonwalk.target = on(matches!(self.doing, Doing::Walking { moonwalk: true, .. }));
+        muscles.dizzy.target = on(self.dizzy > 0.0);
         muscles.mouth.target = if self.snack > 0.0 {
             0.9
         } else if self.chew > 0.0 {
@@ -688,6 +798,10 @@ impl Pet {
             } else {
                 0.0
             },
+            moonwalk: unit(&m.moonwalk),
+            dizzy: unit(&m.dizzy),
+            meltdown: self.melting.map_or(0.0, |t| (t / MELTDOWN).min(1.0)),
+            festive: self.festive,
         }
     }
 
@@ -932,6 +1046,78 @@ mod tests {
         pet.wake();
         run(&mut pet, 3.0);
         assert!(pet.pose().curl < 0.1);
+    }
+
+    #[test]
+    fn walks_the_way_he_faces_but_moonwalks_backwards() {
+        // from the left he can only go right, and from the right only left
+        for x in [0.0, 1500.0] {
+            let mut pet = pet(false, 30.0);
+            pet.place(x, false);
+            pet.set_off(if x == 0.0 { 200.0 } else { 1300.0 });
+            run(&mut pet, 1.0);
+            assert_eq!(pet.position().0 < x, pet.faces_left());
+            assert_eq!(0.0, pet.pose().moonwalk);
+
+            pet.place(x, false);
+            pet.moonwalk();
+            run(&mut pet, 1.0);
+            assert_eq!(pet.position().0 > x, pet.faces_left());
+            assert!(pet.pose().moonwalk > 0.9);
+            run(&mut pet, 8.0);
+            assert!(pet.pose().moonwalk < 0.1);
+        }
+    }
+
+    #[test]
+    fn hardly_ever_moonwalks() {
+        let (mut moonwalks, mut before) = (0, false);
+        let mut pet = pet(true, 30.0);
+        for _ in 0..60 * 60 * 60 * 10 {
+            pet.step(1.0 / 60.0);
+            let now = matches!(pet.doing, Doing::Walking { moonwalk: true, .. });
+            moonwalks += (now && !before) as u32;
+            before = now;
+        }
+        assert!((5..=50).contains(&moonwalks), "{moonwalks} in ten hours");
+    }
+
+    #[test]
+    fn too_many_pats_make_him_dizzy() {
+        let mut pet = pet(false, 0.0);
+        for _ in 0..5 {
+            pet.poke();
+            run(&mut pet, 0.3);
+        }
+        assert_eq!(0.0, pet.pose().dizzy);
+        for _ in 0..5 {
+            pet.poke();
+            run(&mut pet, 0.3);
+        }
+        run(&mut pet, 1.0);
+        assert!(pet.pose().dizzy > 0.8 && pet.pose().joy < 0.2);
+        run(&mut pet, 10.0);
+        assert!(pet.pose().dizzy < 0.05);
+        // now and then is fine
+        for _ in 0..20 {
+            pet.poke();
+            run(&mut pet, 1.5);
+            assert!(pet.pose().dizzy < 0.05);
+        }
+    }
+
+    #[test]
+    fn a_meltdown_cannot_be_slept_off() {
+        let mut pet = pet(true, 0.0);
+        pet.melt_down();
+        pet.sleep();
+        pet.go(Place::Right);
+        run(&mut pet, MELTDOWN / 2.0);
+        assert!((0.4..0.6).contains(&pet.pose().meltdown));
+        assert!(!pet.asleep() && pet.pose().heat > 0.9);
+        run(&mut pet, MELTDOWN);
+        assert_eq!(1.0, pet.pose().meltdown);
+        assert_eq!((0.0, 0.0), pet.position());
     }
 
     #[test]

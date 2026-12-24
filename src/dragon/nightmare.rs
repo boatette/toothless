@@ -41,7 +41,7 @@ impl Scales {
 
 impl Nightmare {
     fn lift(pose: &Pose) -> f32 {
-        let bob = (pose.gait * std::f32::consts::TAU * 2.0).sin().abs() * pose.stride * 2.5;
+        let bob = pose.bob() * 2.5;
         pose.hop + bob + pose.flight * (10.0 + pose.sway(0.85, 0.3) * 2.5)
     }
 
@@ -109,10 +109,8 @@ impl Nightmare {
     }
 
     fn leg(p: &mut Painter, pose: &Pose, hip: Point, phase: f32, near: bool, scales: &Scales) {
-        let turn = (pose.gait + phase) * std::f32::consts::TAU;
-        let reach = turn.cos() * 8.5 * pose.stride;
-        let raise = turn.sin().max(0.0) * 6.0 * pose.stride;
-        let standing = (hip.0 + reach, GROUND - 4.0 - raise);
+        let (ahead, up) = pose.tread(phase);
+        let standing = (hip.0 + ahead * 8.5, GROUND - 4.0 - up * 6.0);
         let tucked = (hip.0 - 9.0, hip.1 + 17.0);
         let foot = blend(standing, tucked, pose.flight);
         let knee = (
